@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Precast Analytics · Jurong West</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;500;600;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --bg:#0d0f14;--bg2:#13161d;--bg3:#1a1e28;--bg4:#212633;
+  --border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.12);
+  --accent:#e8c547;--accent2:#4a9eff;--accent3:#5debb8;
+  --text:#e8e6df;--text-dim:#6b6860;--text-mid:#a09e97;
+  --red:#ff6b6b;--green:#5debb8;
+  --font-display:'Syne',sans-serif;--font-mono:'DM Mono',monospace;--font-body:'DM Sans',sans-serif;
+  --sidebar-w:220px;--header-h:56px;--chat-w:390px;--radius:10px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-body);font-size:14px;overflow:hidden;}
+
+/* LAYOUT */
+.app{display:flex;height:100vh;}
+.sidebar{width:var(--sidebar-w);background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;z-index:10;}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0;}
+.header{height:var(--header-h);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:12px;flex-shrink:0;background:var(--bg2);}
+.content{flex:1;overflow-y:auto;padding:24px;}
+.content::-webkit-scrollbar{width:4px;}
+.content::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px;}
+.chat-panel{width:var(--chat-w);background:var(--bg2);border-left:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;transition:width .3s ease;overflow:hidden;}
+.chat-panel.collapsed{width:0;}
+
+/* SIDEBAR */
+.sidebar-logo{padding:20px 18px 16px;border-bottom:1px solid var(--border);}
+.logo-tag{font-family:var(--font-display);font-size:15px;font-weight:700;color:var(--accent);letter-spacing:-0.02em;}
+.logo-sub{font-size:10px;color:var(--text-dim);font-family:var(--font-mono);margin-top:2px;letter-spacing:.06em;text-transform:uppercase;}
+.nav{padding:12px 0;flex:1;}
+.nav-section{font-size:9px;font-family:var(--font-mono);color:var(--text-dim);letter-spacing:.1em;text-transform:uppercase;padding:12px 18px 6px;}
+.nav-item{display:flex;align-items:center;gap:10px;padding:8px 18px;cursor:pointer;color:var(--text-mid);font-size:13px;transition:all .15s;border-left:2px solid transparent;}
+.nav-item:hover{color:var(--text);background:rgba(255,255,255,0.03);}
+.nav-item.active{color:var(--accent);border-left-color:var(--accent);background:rgba(232,197,71,0.05);}
+.nav-item .ico{font-size:14px;width:16px;text-align:center;}
+.sidebar-footer{padding:16px 18px;border-top:1px solid var(--border);font-size:11px;color:var(--text-dim);font-family:var(--font-mono);}
+.status-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-right:6px;box-shadow:0 0 6px var(--green);animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* HEADER */
+.header-title{font-family:var(--font-display);font-size:15px;font-weight:600;flex:1;}
+.header-badge{background:var(--bg3);border:1px solid var(--border);padding:3px 10px;border-radius:20px;font-size:11px;font-family:var(--font-mono);color:var(--text-mid);}
+.header-badge span{color:var(--accent);}
+.btn-icon{width:32px;height:32px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text-mid);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px;transition:all .15s;}
+.btn-icon:hover{border-color:var(--border2);color:var(--text);}
+.btn-icon.on{border-color:var(--accent);color:var(--accent);background:rgba(232,197,71,0.1);}
+
+/* PANELS */
+.panel{display:none;}.panel.active{display:block;}
+
+/* METRIC CARDS */
+.metric-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px;}
+.metric-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;position:relative;overflow:hidden;}
+.metric-card::before{content:'';position:absolute;top:-10px;right:-10px;width:60px;height:60px;border-radius:50%;background:radial-gradient(circle,var(--ac,rgba(232,197,71,0.15)) 0%,transparent 70%);}
+.m-label{font-size:10px;font-family:var(--font-mono);color:var(--text-dim);letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px;}
+.m-value{font-family:var(--font-display);font-size:26px;font-weight:700;line-height:1;}
+.m-sub{font-size:11px;color:var(--text-dim);margin-top:5px;}
+.m-delta{font-size:11px;margin-top:4px;font-family:var(--font-mono);}
+.up{color:var(--red);}.dn{color:var(--green);}
+
+/* SECTION CARDS */
+.section-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:18px;}
+.section-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:12px;}
+.section-title{font-family:var(--font-display);font-size:13px;font-weight:600;}
+.section-sub{font-size:11px;color:var(--text-dim);font-family:var(--font-mono);margin-top:2px;}
+.chart-wrap{position:relative;width:100%;}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+
+/* TOGGLE */
+.blk-toggle{display:flex;gap:4px;background:var(--bg4);border-radius:6px;padding:3px;flex-shrink:0;}
+.blk-btn{padding:4px 11px;border-radius:4px;border:none;font-size:11px;font-family:var(--font-mono);cursor:pointer;background:transparent;color:var(--text-dim);transition:all .15s;}
+.blk-btn.active{background:var(--bg2);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.3);}
+.blk-btn[data-b="404B"].active{color:#4a9eff;}
+.blk-btn[data-b="406A"].active{color:var(--accent);}
+.blk-btn[data-b="406B"].active{color:var(--accent3);}
+.blk-btn[data-b="All"].active{color:var(--text);}
+
+/* SEQUENCE */
+.seq-row{display:grid;grid-template-columns:80px 1fr;align-items:start;padding:7px 0;border-bottom:1px solid var(--border);gap:12px;}
+.seq-day{font-family:var(--font-mono);font-size:11px;color:var(--text-mid);padding-top:3px;}
+.seq-cnt{font-size:10px;color:var(--text-dim);}
+.chips{display:flex;flex-wrap:wrap;gap:4px;}
+.chip{padding:2px 8px;border-radius:4px;font-size:10px;font-family:var(--font-mono);border:1px solid;}
+.cs{background:rgba(74,158,255,0.1);color:#4a9eff;border-color:rgba(74,158,255,0.25);}
+.cf{background:rgba(93,235,184,0.1);color:var(--green);border-color:rgba(93,235,184,0.25);}
+.cw{background:rgba(232,197,71,0.1);color:var(--accent);border-color:rgba(232,197,71,0.25);}
+.cp{background:rgba(200,150,255,0.1);color:#c896ff;border-color:rgba(200,150,255,0.25);}
+.cm{background:rgba(255,255,255,0.05);color:var(--text-mid);border-color:var(--border);}
+
+/* ILF TABLE */
+.data-table{width:100%;border-collapse:collapse;font-size:12px;}
+.data-table th{font-family:var(--font-mono);font-size:10px;color:var(--text-dim);text-align:left;padding:6px 10px;border-bottom:1px solid var(--border);letter-spacing:.06em;text-transform:uppercase;}
+.data-table td{padding:7px 10px;border-bottom:1px solid var(--border);color:var(--text);}
+.data-table tr:last-child td{border-bottom:none;}
+.data-table tr:hover td{background:rgba(255,255,255,.02);}
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:3px;font-size:10px;font-family:var(--font-mono);}
+.bg{background:rgba(93,235,184,0.12);color:var(--green);border:1px solid rgba(93,235,184,.25);}
+.br{background:rgba(255,107,107,0.12);color:var(--red);border:1px solid rgba(255,107,107,.25);}
+.bx{background:rgba(255,255,255,.05);color:var(--text-mid);border:1px solid var(--border);}
+
+/* LEGEND */
+.leg{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;}
+.leg span{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-mid);}
+.ld{width:8px;height:8px;border-radius:2px;}
+
+/* ── CHAT ── */
+.chat-header{padding:0 16px;height:var(--header-h);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-shrink:0;}
+.chat-title{font-family:var(--font-display);font-size:13px;font-weight:600;flex:1;}
+.chat-av{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#f0a040);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#000;font-family:var(--font-display);}
+.chat-msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;}
+.chat-msgs::-webkit-scrollbar{width:3px;}
+.chat-msgs::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+.msg{display:flex;gap:8px;animation:fadeUp .2s ease;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.msg.user{flex-direction:row-reverse;}
+.mav{width:26px;height:26px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:var(--font-display);}
+.mav.bot{background:linear-gradient(135deg,var(--accent),#f0a040);color:#000;}
+.mav.usr{background:var(--bg4);color:var(--text-mid);border:1px solid var(--border2);}
+.mbub{max-width:88%;padding:9px 12px;border-radius:10px;font-size:12.5px;line-height:1.65;}
+.msg.bot .mbub{background:var(--bg4);border:1px solid var(--border);border-radius:2px 10px 10px 10px;}
+.msg.user .mbub{background:rgba(232,197,71,0.1);border:1px solid rgba(232,197,71,.22);border-radius:10px 2px 10px 10px;}
+.mbub strong{color:var(--accent);font-weight:500;}
+.mbub .hi{color:var(--green);}
+.mbub .warn{color:var(--red);}
+.mbub ul{margin:6px 0 0 16px;}
+.mbub li{margin-bottom:3px;}
+.mbub .tag{display:inline-block;background:var(--bg3);border:1px solid var(--border2);padding:1px 6px;border-radius:3px;font-family:var(--font-mono);font-size:11px;color:var(--accent);}
+.mtime{font-size:9px;color:var(--text-dim);font-family:var(--font-mono);margin-top:4px;align-self:flex-end;}
+.typing-dots{display:flex;gap:4px;align-items:center;padding:4px 0;}
+.typing-dots span{width:5px;height:5px;background:var(--text-dim);border-radius:50%;animation:bounce 1.1s infinite;}
+.typing-dots span:nth-child(2){animation-delay:.2s;}
+.typing-dots span:nth-child(3){animation-delay:.4s;}
+@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-6px)}}
+.chat-input-wrap{padding:12px 14px;border-top:1px solid var(--border);display:flex;gap:8px;flex-shrink:0;}
+.chat-input{flex:1;background:var(--bg4);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-family:var(--font-body);font-size:13px;resize:none;min-height:38px;max-height:100px;outline:none;transition:border-color .15s;line-height:1.5;}
+.chat-input:focus{border-color:var(--border2);}
+.chat-input::placeholder{color:var(--text-dim);}
+.chat-send{width:38px;height:38px;border-radius:8px;border:none;background:var(--accent);color:#000;cursor:pointer;font-size:18px;display:flex;align-items:center;justify-content:center;transition:all .15s;flex-shrink:0;}
+.chat-send:hover{background:#f0d060;}
+.qp-label{font-size:9px;color:var(--text-dim);padding:8px 14px 5px;font-family:var(--font-mono);letter-spacing:.06em;text-transform:uppercase;}
+.quick-prompts{padding:0 14px 10px;display:flex;flex-direction:column;gap:5px;}
+.qp{background:var(--bg4);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:11px;color:var(--text-mid);cursor:pointer;text-align:left;transition:all .15s;font-family:var(--font-mono);line-height:1.4;}
+.qp:hover{border-color:var(--border2);color:var(--text);}
+.offline-badge{background:rgba(93,235,184,0.1);color:var(--green);border:1px solid rgba(93,235,184,.25);padding:2px 8px;border-radius:4px;font-size:10px;font-family:var(--font-mono);}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-tag">PRECAST·OPS</div>
+    <div class="logo-sub">Jurong West · T3</div>
+  </div>
+  <nav class="nav">
+    <div class="nav-section">Analytics</div>
+    <div class="nav-item active" onclick="goTo('overview',this)"><span class="ico">◈</span><span>Overview</span></div>
+    <div class="nav-item" onclick="goTo('sequence',this)"><span class="ico">≡</span><span>Sequence</span></div>
+    <div class="nav-item" onclick="goTo('cycletime',this)"><span class="ico">⏱</span><span>Cycle Times</span></div>
+    <div class="nav-item" onclick="goTo('ilf',this)"><span class="ico">⚖</span><span>ILF Analysis</span></div>
+    <div class="nav-item" onclick="goTo('kpi',this)"><span class="ico">▤</span><span>KPI Board</span></div>
+  </nav>
+  <div class="sidebar-footer"><span class="status-dot"></span>Mar 2026 · 12 days</div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="header">
+    <div class="header-title" id="pg-title">Overview</div>
+    <div class="header-badge">Block <span id="blk-badge">ALL</span></div>
+    <button class="btn-icon on" id="chat-btn" onclick="toggleChat()" title="Toggle Assistant">💬</button>
+  </div>
+  <div class="content">
+
+    <!-- OVERVIEW -->
+    <div class="panel active" id="panel-overview">
+      <div class="metric-grid">
+        <div class="metric-card" style="--ac:rgba(232,197,71,0.18)"><div class="m-label">Total pieces</div><div class="m-value">408</div><div class="m-sub">3 blocks · 11 working days</div></div>
+        <div class="metric-card" style="--ac:rgba(74,158,255,0.15)"><div class="m-label">Avg daily output</div><div class="m-value">12.4</div><div class="m-sub">pcs / day all blocks</div></div>
+        <div class="metric-card" style="--ac:rgba(93,235,184,0.15)"><div class="m-label">Best block</div><div class="m-value" style="color:var(--green)">406B</div><div class="m-sub">14.9 pcs/day avg</div></div>
+        <div class="metric-card" style="--ac:rgba(200,150,255,0.15)"><div class="m-label">ILF adoption 406A</div><div class="m-value">37.5%</div><div class="m-sub">48 of 128 lifts</div></div>
+      </div>
+      <div class="two-col">
+        <div class="section-card">
+          <div class="section-header">
+            <div><div class="section-title">Daily installation output</div><div class="section-sub">Pieces per working day</div></div>
+            <div class="blk-toggle">
+              <button class="blk-btn active" data-b="All" onclick="fDaily('All',this)">All</button>
+              <button class="blk-btn" data-b="404B" onclick="fDaily('404B',this)">404B</button>
+              <button class="blk-btn" data-b="406A" onclick="fDaily('406A',this)">406A</button>
+              <button class="blk-btn" data-b="406B" onclick="fDaily('406B',this)">406B</button>
+            </div>
+          </div>
+          <div class="chart-wrap" style="height:200px"><canvas id="daily-chart"></canvas></div>
+        </div>
+        <div class="section-card">
+          <div class="section-header"><div><div class="section-title">Block comparison</div><div class="section-sub">Total pieces &amp; avg daily</div></div></div>
+          <div class="chart-wrap" style="height:200px"><canvas id="block-chart"></canvas></div>
+        </div>
+      </div>
+      <div class="section-card">
+        <div class="section-header"><div><div class="section-title">Type distribution — top 12 by volume</div><div class="section-sub">All blocks combined</div></div></div>
+        <div class="chart-wrap" style="height:180px"><canvas id="dist-chart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- SEQUENCE -->
+    <div class="panel" id="panel-sequence">
+      <div class="section-card">
+        <div class="section-header">
+          <div><div class="section-title">Installation sequence by day</div><div class="section-sub">Colour = element category</div></div>
+          <div class="blk-toggle">
+            <button class="blk-btn active" data-b="404B" onclick="fSeq('404B',this)">404B</button>
+            <button class="blk-btn" data-b="406A" onclick="fSeq('406A',this)">406A</button>
+            <button class="blk-btn" data-b="406B" onclick="fSeq('406B',this)">406B</button>
+          </div>
+        </div>
+        <div class="leg">
+          <span><span class="ld" style="background:#4a9eff"></span>Structure (PC/PCK1F)</span>
+          <span><span class="ld" style="background:var(--green)"></span>Floor slab (K1F/K2F)</span>
+          <span><span class="ld" style="background:var(--accent)"></span>Wall/facade (PW/1FW/LW)</span>
+          <span><span class="ld" style="background:#c896ff"></span>Parapet/slab (LPS/PCS/PHS/HNPK)</span>
+          <span><span class="ld" style="background:var(--bg4)"></span>Misc</span>
+        </div>
+        <div id="seq-out"></div>
+      </div>
+    </div>
+
+    <!-- CYCLE TIMES -->
+    <div class="panel" id="panel-cycletime">
+      <div class="section-card">
+        <div class="section-header">
+          <div><div class="section-title">Avg cycle time by type — conventional lifts</div><div class="section-sub">Minutes total · red &gt;60 · amber 40–60 · green &lt;40</div></div>
+          <div class="blk-toggle">
+            <button class="blk-btn active" data-b="All" onclick="fCt('All',this)">All</button>
+            <button class="blk-btn" data-b="404B" onclick="fCt('404B',this)">404B</button>
+            <button class="blk-btn" data-b="406A" onclick="fCt('406A',this)">406A</button>
+            <button class="blk-btn" data-b="406B" onclick="fCt('406B',this)">406B</button>
+          </div>
+        </div>
+        <div class="chart-wrap" style="height:360px"><canvas id="ct-chart"></canvas></div>
+      </div>
+      <div class="section-card">
+        <div class="section-header"><div><div class="section-title">Phase breakdown — all blocks conventional</div><div class="section-sub">Hook-up · Hoist · Install (P1→P2 / P2→P3 / P3→P4)</div></div></div>
+        <div class="leg">
+          <span><span class="ld" style="background:#4a9eff"></span>Hook-up (P1→P2)</span>
+          <span><span class="ld" style="background:var(--accent3)"></span>Hoist (P2→P3)</span>
+          <span><span class="ld" style="background:var(--accent)"></span>Install (P3→P4)</span>
+        </div>
+        <div class="chart-wrap" style="height:380px"><canvas id="phase-chart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- ILF -->
+    <div class="panel" id="panel-ilf">
+      <div class="metric-grid">
+        <div class="metric-card" style="--ac:rgba(74,158,255,0.15)"><div class="m-label">ILF lifts 406A</div><div class="m-value">48</div><div class="m-sub">Mar 2026</div></div>
+        <div class="metric-card" style="--ac:rgba(255,255,255,0.05)"><div class="m-label">Conventional 406A</div><div class="m-value">80</div><div class="m-sub">Mar 2026</div></div>
+        <div class="metric-card" style="--ac:rgba(93,235,184,0.15)"><div class="m-label">LPS — ILF wins</div><div class="m-value">−28%</div><div class="m-sub">10.5 vs 14.7 min</div><div class="m-delta dn">✓ Faster · n=11 vs 32</div></div>
+        <div class="metric-card" style="--ac:rgba(255,107,107,0.15)"><div class="m-label">PW — ILF loses</div><div class="m-value">+54%</div><div class="m-sub">47.2 vs 30.6 min</div><div class="m-delta up">✗ Slower · n=8 vs 5</div></div>
+      </div>
+      <div class="section-card">
+        <div class="section-header"><div><div class="section-title">ILF vs conventional — avg total cycle time (min)</div><div class="section-sub">406A · types with both methods recorded</div></div></div>
+        <div class="leg"><span><span class="ld" style="background:#4a9eff"></span>Conventional</span><span><span class="ld" style="background:var(--accent)"></span>ILF</span></div>
+        <div class="chart-wrap" style="height:260px"><canvas id="ilf-chart"></canvas></div>
+      </div>
+      <div class="section-card">
+        <div class="section-header"><div><div class="section-title">Full delta table — 406A</div><div class="section-sub">Negative delta = ILF faster</div></div></div>
+        <table class="data-table"><thead><tr><th>Type</th><th>Conv (min)</th><th>ILF (min)</th><th>Delta</th><th>n Conv</th><th>n ILF</th><th>Verdict</th></tr></thead>
+        <tbody id="ilf-tbody"></tbody></table>
+      </div>
+    </div>
+
+    <!-- KPI -->
+    <div class="panel" id="panel-kpi">
+      <div class="metric-grid" style="grid-template-columns:repeat(3,1fr)">
+        <div class="metric-card" style="--ac:rgba(255,107,107,0.15)"><div class="m-label">Slowest element</div><div class="m-value" style="font-size:20px">PBU</div><div class="m-sub">Avg 73.8 min overall</div><div class="m-delta up">404B outlier: 134.5 min</div></div>
+        <div class="metric-card" style="--ac:rgba(93,235,184,0.15)"><div class="m-label">Fastest element</div><div class="m-value" style="font-size:20px">1KPV</div><div class="m-sub">Avg 6.0 min (406B, n=1)</div><div class="m-delta dn">HNPK also fast: 9.8 min</div></div>
+        <div class="metric-card" style="--ac:rgba(74,158,255,0.15)"><div class="m-label">Install phase share</div><div class="m-value">~72%</div><div class="m-sub">P3→P4 of total cycle</div><div class="m-delta" style="color:var(--text-dim)">Primary bottleneck</div></div>
+      </div>
+      <div class="two-col">
+        <div class="section-card">
+          <div class="section-header"><div><div class="section-title">Top 5 slowest types</div><div class="section-sub">All blocks · conventional</div></div></div>
+          <table class="data-table"><thead><tr><th>#</th><th>Type</th><th>Avg min</th><th>Key issue</th></tr></thead><tbody>
+            <tr><td>1</td><td style="font-family:var(--font-mono)">PBU</td><td style="color:var(--red)">73.8</td><td style="color:var(--text-dim)">Complex beam alignment</td></tr>
+            <tr><td>2</td><td style="font-family:var(--font-mono)">PCK1F</td><td style="color:var(--red)">67.8</td><td style="color:var(--text-dim)">Composite member</td></tr>
+            <tr><td>3</td><td style="font-family:var(--font-mono)">SF</td><td style="color:var(--accent)">49.8</td><td style="color:var(--text-dim)">Sill form precision</td></tr>
+            <tr><td>4</td><td style="font-family:var(--font-mono)">PHS</td><td style="color:var(--accent)">49.3</td><td style="color:var(--text-dim)">Hollow slab levelling</td></tr>
+            <tr><td>5</td><td style="font-family:var(--font-mono)">1FW</td><td style="color:var(--accent)">49.0</td><td style="color:var(--text-dim)">Facade wall alignment</td></tr>
+          </tbody></table>
+        </div>
+        <div class="section-card">
+          <div class="section-header"><div><div class="section-title">Block efficiency ranking</div><div class="section-sub">By avg daily output</div></div></div>
+          <table class="data-table"><thead><tr><th>Rank</th><th>Block</th><th>Total</th><th>Avg/day</th></tr></thead><tbody>
+            <tr><td style="color:var(--accent)">★ 1</td><td style="color:var(--green);font-weight:500">406B</td><td>164</td><td style="color:var(--green)">14.9</td></tr>
+            <tr><td style="color:var(--text-mid)">★ 2</td><td style="color:var(--accent)">406A</td><td>128</td><td style="color:var(--accent)">11.6</td></tr>
+            <tr><td style="color:var(--text-dim)">★ 3</td><td style="color:#4a9eff">404B</td><td>116</td><td style="color:#4a9eff">10.5</td></tr>
+          </tbody></table>
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:11px;color:var(--text-dim);line-height:1.75">
+            <strong style="color:var(--text-mid);display:block;margin-bottom:3px">Director's summary</strong>
+            406B consistently led — likely better crane positioning and sequence maturity. 404B PBU at 134.5 min signals a delivery or survey bottleneck. ILF is only beneficial for flat horizontal elements (LPS −28%). Hook-up phase is not a bottleneck — the install phase (P3→P4, ~72% of cycle) is where to focus improvement effort.
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- CHAT PANEL -->
+<div class="chat-panel" id="chat-panel">
+  <div class="chat-header">
+    <div class="chat-av">A</div>
+    <div>
+      <div class="chat-title">Construction Assistant</div>
+      <div style="font-size:10px;color:var(--text-dim);font-family:var(--font-mono);margin-top:1px">
+        <span class="offline-badge">● offline</span> no API needed
+      </div>
+    </div>
+    <button class="btn-icon" onclick="clearChat()" title="Clear">⟳</button>
+  </div>
+  <div class="chat-msgs" id="chat-msgs"></div>
+  <div class="qp-label">Quick questions</div>
+  <div class="quick-prompts">
+    <button class="qp" onclick="ask(this.textContent)">Why is 406B outperforming the others?</button>
+    <button class="qp" onclick="ask(this.textContent)">Should we keep using ILF at 406A?</button>
+    <button class="qp" onclick="ask(this.textContent)">What is causing the PBU delay at 404B?</button>
+    <button class="qp" onclick="ask(this.textContent)">Which element types need the most improvement?</button>
+    <button class="qp" onclick="ask(this.textContent)">Compare the three blocks</button>
+    <button class="qp" onclick="ask(this.textContent)">What is the install phase problem?</button>
+  </div>
+  <div class="chat-input-wrap">
+    <textarea class="chat-input" id="chat-in" placeholder="Ask about productivity, cycle times, ILF…" rows="1" onkeydown="onKey(event)" oninput="resize(this)"></textarea>
+    <button class="chat-send" onclick="sendMsg()">↑</button>
+  </div>
+</div>
+
+</div><!-- .app -->
+
+<script>
+// ════════════════════════════════════════
+//  DATA
+// ════════════════════════════════════════
+const DAYS=['10-Mar','11-Mar','12-Mar','13-Mar','14-Mar','16-Mar','17-Mar','18-Mar','19-Mar','20-Mar','23-Mar'];
+const DAILY={
+  '404B':[5,9,9,11,10,24,12,10,15,9,2],
+  '406A':[5,10,28,7,13,11,9,5,14,18,8],
+  '406B':[13,24,17,14,8,11,11,9,10,22,25]
+};
+const SEQ={
+  '404B':{'10-Mar':['PHS','PHS','K1F','K1F','K2F'],'11-Mar':['PHS','PC','PC','PC','PC','PC-KGW','PC-KGW','PC-KGW','PC-KGW'],'12-Mar':['PCK1F','PCK1F','PCK1F','PCK1F','PCK1F','K1F','PW','PW','PW'],'13-Mar':['K1F','K1F','K1F','1FW','PW','PW','PW','PW','PW','PW','PW'],'14-Mar':['PC','PC','PC','PC','PC','PC','SF','SF','K1HF','PD'],'16-Mar':['LPS','LPS','LPS','LPS','LPS','LPS','PCS','PCS','PCS','PCS','PCS','PCS','HNPK','HNPK','HNPK','HNPK','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS'],'17-Mar':['LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS'],'18-Mar':['LPS','LPS','LPS','LPS','PBU','PBU','KPH','KPH','KPH','KPH'],'19-Mar':['KPV','PD','PT','PT','KPV','PHS','PHS','PHS','PHS','K2F','K2F','K2F','KPV','KPV','KPV'],'20-Mar':['K1F','K1F','K1F','1FW','PC','PC','PC-KGW','PC-KGW','PC-KGW'],'23-Mar':['PW','PC-KGW']},
+  '406A':{'10-Mar':['PC','PC-KGW','PC-KGW','PC-KGW','PW'],'11-Mar':['PC','PC','PC','PCK1F','PW','PCK1F','LW','PW','PW','PW'],'12-Mar':['HNPK','HNPK','PCS','PCS','PCS','PCS','HNPK','HNPK','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS'],'13-Mar':['LPS','LPS','LPS','LPS','PBU','PBU','PBU'],'14-Mar':['PBU','K1F','LPS','LPS','LPS','KPH','KPH','KPH','PD','PD','KPV','KPV','1K2F'],'16-Mar':['PCK1F','PW','PW','PW','K1F','K1F','K1F','1FW','PHS','PHS','PHS'],'17-Mar':['PC','K1HF','PC','LW','LW','SF','SF','K1HF','PRC'],'18-Mar':['PC-KGW','PC-KGW','PC-KGW','PC-KGW','PW'],'19-Mar':['PCS','PCS','PCS','PCS','PCS','PW','PW','PC','PC','PC','PC','PW','PW','PC'],'20-Mar':['LPS','LPS','HNPK','HNPK','HNPK','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS'],'23-Mar':['PBU','PBU','PBU','K2F','LPS','PD','KPV','KPV']},
+  '406B':{'10-Mar':['LW','LW','LW','PW','PW','PW','PW','PW','PW','PW','PW','K1HF','K1HF'],'11-Mar':['PC','PC','1FW','PCS','PCS','PCS','PCS','PCS','HNPK','HNPK','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','HNPK','HNPK'],'12-Mar':['PC','PC','PCS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS'],'13-Mar':['PC-KGW','PBU','PBU','PBU','PBU','LPS','LPS','LPS','LPS','KPH','KPH','KPH','KPH','1KPV'],'14-Mar':['PC','PC','PC','PC-KGW','PC','PW','1K2F','1K2F'],'16-Mar':['PHS','PHS','PC','PC','PC','PC','PC-KGW','PC-KGW','PW','PW','PW'],'17-Mar':['PW','PW','PW','PW','PW','PW','PCK1F','PCK1F','PCK1F','K1F','K1F'],'18-Mar':['PCK1F','K1F','PRC','PRC','PW','SF','SF','K1HF','K1HF'],'19-Mar':['K1F','K1F','K1F','K1F','K1F','1FW','PC-KGW','PC-KGW','PC-KGW','PC-KGW'],'20-Mar':['LPS','LPS','LPS','LPS','LPS','LPS','K2F','PD','PD','PD','KPV','KPV','PCS','PCS','PCS','PCS','PCS','PCS','HNPK','HNPK','PCS','KPV'],'23-Mar':['LPS','LPS','LPS','LPS','LPS','HNPK','HNPK','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','LPS','KPV','KPV','PT','KPV']}
+};
+const CT_ALL={'1FW':49,'1K2F':45,'1KPV':6,'HNPK':9.8,'K1F':36.2,'K1HF':34.8,'K2F':37.3,'KPH':20.8,'KPV':19.7,'LPS':12.4,'LW':33.8,'PBU':73.8,'PC':42.6,'PC-KGW':54.4,'PCK1F':67.8,'PCS':14.9,'PD':36.4,'PHS':49.3,'PRC':32.5,'PT':34.7,'PW':46.2,'SF':49.8};
+const CT_BLK={'404B':{'1FW':70,'HNPK':12.5,'K1F':41.6,'K1HF':43,'K2F':38,'KPH':36,'KPV':14.4,'LPS':14.9,'PBU':134.5,'PC':49.2,'PC-KGW':57.2,'PCK1F':66.8,'PCS':23,'PD':34.5,'PHS':46.3,'PT':27,'PW':53.8,'SF':69},'406A':{'1FW':25,'1K2F':41,'HNPK':11.6,'K1F':17,'K1HF':48,'K2F':30,'KPH':15.7,'KPV':27.5,'LPS':14.7,'LW':40.5,'PC':38.7,'PCS':11.6,'PD':30.7,'PHS':64.7,'PW':30.6,'SF':29.5},'406B':{'1FW':40,'1K2F':47,'1KPV':6,'HNPK':7.4,'K1F':34.9,'K1HF':29.5,'K2F':42,'KPH':9.5,'KPV':19,'LPS':9.8,'LW':29.3,'PBU':43.5,'PC':39.2,'PC-KGW':51.5,'PCK1F':69,'PCS':12.4,'PD':43.3,'PHS':37,'PRC':32.5,'PT':50,'PW':45.8,'SF':51}};
+const PHASES={'1FW':{t12:13.4,t23:9.2,t34:26.4},'1K2F':{t12:3.3,t23:2.7,t34:39},'1KPV':{t12:1,t23:2,t34:3},'HNPK':{t12:3.3,t23:2.5,t34:4},'K1F':{t12:7.5,t23:4.5,t34:24.2},'K1HF':{t12:4.7,t23:3.8,t34:26.3},'K2F':{t12:5.8,t23:5.8,t34:25.7},'KPH':{t12:2.3,t23:4.3,t34:14.3},'KPV':{t12:2.4,t23:2.3,t34:15.1},'LPS':{t12:3.2,t23:3.4,t34:5.9},'LW':{t12:5,t23:2.4,t34:26.4},'PBU':{t12:10.8,t23:5.3,t34:57.7},'PC':{t12:7.6,t23:4.6,t34:30.4},'PC-KGW':{t12:6.7,t23:8.3,t34:39.4},'PCK1F':{t12:13.2,t23:4.9,t34:49.7},'PCS':{t12:3.8,t23:3.8,t34:7.4},'PD':{t12:5.6,t23:4.5,t34:26.2},'PHS':{t12:4.2,t23:3.3,t34:41.8},'PRC':{t12:11,t23:2.5,t34:19},'PT':{t12:3.3,t23:3.3,t34:28},'PW':{t12:6,t23:4.7,t34:35.5},'SF':{t12:6.5,t23:10.7,t34:32.7}};
+const ILF=[{type:'HNPK',conv:11.6,ilf:14.5,nc:5,ni:2},{type:'K1F',conv:17.0,ilf:38.5,nc:2,ni:2},{type:'K1HF',conv:48.0,ilf:34.0,nc:1,ni:1},{type:'LPS',conv:14.7,ilf:10.5,nc:32,ni:11},{type:'LW',conv:40.5,ilf:45.0,nc:2,ni:1},{type:'PC',conv:38.7,ilf:41.0,nc:10,ni:1},{type:'PC-KGW',conv:null,ilf:47.3,nc:0,ni:7},{type:'PCK1F',conv:null,ilf:49.0,nc:0,ni:3},{type:'PBU',conv:null,ilf:52.6,nc:0,ni:7},{type:'PCS',conv:11.6,ilf:14.2,nc:5,ni:4},{type:'PRC',conv:null,ilf:30.0,nc:0,ni:1},{type:'PW',conv:30.6,ilf:47.2,nc:5,ni:8}];
+
+// ════════════════════════════════════════
+//  CHARTS
+// ════════════════════════════════════════
+const GC='rgba(255,255,255,0.06)';
+const BASE={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{color:GC},ticks:{color:'#6b6860',font:{size:11,family:'DM Mono'}}},y:{grid:{color:GC},ticks:{color:'#6b6860',font:{size:11,family:'DM Mono'}}}}};
+let C={};
+
+function initCharts(){
+  // daily
+  C.daily=new Chart(document.getElementById('daily-chart'),{type:'bar',data:{labels:DAYS,datasets:[
+    {label:'404B',data:DAILY['404B'],backgroundColor:'rgba(74,158,255,.7)',borderRadius:3},
+    {label:'406A',data:DAILY['406A'],backgroundColor:'rgba(232,197,71,.7)',borderRadius:3},
+    {label:'406B',data:DAILY['406B'],backgroundColor:'rgba(93,235,184,.7)',borderRadius:3}
+  ]},options:{...BASE,scales:{x:{...BASE.scales.x,ticks:{...BASE.scales.x.ticks,maxRotation:45}},y:{...BASE.scales.y}}}});
+
+  // block
+  C.block=new Chart(document.getElementById('block-chart'),{type:'bar',data:{labels:['404B','406A','406B'],datasets:[
+    {label:'Total',data:[116,128,164],backgroundColor:['rgba(74,158,255,.7)','rgba(232,197,71,.7)','rgba(93,235,184,.7)'],borderRadius:4},
+    {label:'Avg/day',data:[10.5,11.6,14.9],backgroundColor:['rgba(74,158,255,.25)','rgba(232,197,71,.25)','rgba(93,235,184,.25)'],borderRadius:4,type:'bar'}
+  ]},options:{...BASE}});
+
+  // dist
+  const TC={'LPS':117,'PW':35,'PC':34,'PCS':24,'HNPK':21,'K1F':19,'PC-KGW':16,'KPV':15,'PHS':12,'K2F':6,'K1HF':6,'SF':6};
+  const te=Object.entries(TC).sort((a,b)=>b[1]-a[1]);
+  C.dist=new Chart(document.getElementById('dist-chart'),{type:'bar',data:{labels:te.map(x=>x[0]),datasets:[{data:te.map(x=>x[1]),backgroundColor:'rgba(232,197,71,.65)',borderRadius:3}]},options:{...BASE}});
+
+  // cycle time
+  buildCtChart('All');
+
+  // phase
+  const pt=Object.keys(PHASES).sort((a,b)=>(PHASES[b].t12+PHASES[b].t23+PHASES[b].t34)-(PHASES[a].t12+PHASES[a].t23+PHASES[a].t34));
+  C.phase=new Chart(document.getElementById('phase-chart'),{type:'bar',data:{labels:pt,datasets:[
+    {label:'Hook-up',data:pt.map(t=>PHASES[t].t12),backgroundColor:'rgba(74,158,255,.75)',stack:'s'},
+    {label:'Hoist',  data:pt.map(t=>PHASES[t].t23),backgroundColor:'rgba(93,235,184,.75)',stack:'s'},
+    {label:'Install',data:pt.map(t=>PHASES[t].t34),backgroundColor:'rgba(232,197,71,.75)',stack:'s'}
+  ]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{stacked:true,grid:{color:GC},ticks:{color:'#6b6860',font:{size:10}}},y:{stacked:true,grid:{color:GC},ticks:{color:'#a09e97',font:{size:10,family:'DM Mono'}}}}}});
+
+  // ILF
+  const id=ILF.filter(d=>d.conv&&d.ilf);
+  C.ilf=new Chart(document.getElementById('ilf-chart'),{type:'bar',data:{labels:id.map(d=>d.type),datasets:[
+    {label:'Conventional',data:id.map(d=>d.conv),backgroundColor:'rgba(74,158,255,.75)',borderRadius:3},
+    {label:'ILF',data:id.map(d=>d.ilf),backgroundColor:'rgba(232,197,71,.75)',borderRadius:3}
+  ]},options:{...BASE,scales:{x:{...BASE.scales.x,ticks:{...BASE.scales.x.ticks,autoSkip:false}},y:{...BASE.scales.y}}}});
+
+  // ILF table
+  document.getElementById('ilf-tbody').innerHTML=ILF.map(d=>{
+    const dl=d.conv&&d.ilf?(d.ilf-d.conv).toFixed(1):'—';
+    let b='<span class="badge bx">ILF only</span>';
+    if(d.conv&&d.ilf){const v=d.ilf-d.conv;b=v<-1?`<span class="badge bg">↓ faster (${dl})</span>`:v>1?`<span class="badge br">↑ slower (+${dl})</span>`:`<span class="badge bx">≈ similar</span>`;}
+    return`<tr><td style="font-family:var(--font-mono);font-weight:500">${d.type}</td><td>${d.conv??'—'}</td><td>${d.ilf??'—'}</td><td style="font-family:var(--font-mono)">${dl}</td><td style="color:var(--text-dim)">${d.nc}</td><td style="color:var(--text-dim)">${d.ni}</td><td>${b}</td></tr>`;
+  }).join('');
+
+  renderSeq('404B');
+  addBotMsg(WELCOME);
+}
+
+function buildCtChart(blk){
+  if(C.ct)C.ct.destroy();
+  const data=blk==='All'?CT_ALL:CT_BLK[blk];
+  const s=Object.entries(data).sort((a,b)=>b[1]-a[1]);
+  C.ct=new Chart(document.getElementById('ct-chart'),{type:'bar',data:{labels:s.map(x=>x[0]),datasets:[{data:s.map(x=>x[1]),backgroundColor:s.map(x=>x[1]>60?'rgba(255,107,107,.75)':x[1]>40?'rgba(232,197,71,.65)':'rgba(93,235,184,.65)'),borderRadius:3}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{color:GC},ticks:{color:'#6b6860',font:{size:10}}},y:{grid:{color:GC},ticks:{color:'#a09e97',font:{size:10,family:'DM Mono'}}}}}});
+}
+
+// ════════════════════════════════════════
+//  FILTERS
+// ════════════════════════════════════════
+function fDaily(b,el){
+  document.querySelectorAll('#panel-overview .blk-btn').forEach(x=>x.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('blk-badge').textContent=b;
+  if(b==='All'){C.daily.data.datasets=[{label:'404B',data:DAILY['404B'],backgroundColor:'rgba(74,158,255,.7)',borderRadius:3},{label:'406A',data:DAILY['406A'],backgroundColor:'rgba(232,197,71,.7)',borderRadius:3},{label:'406B',data:DAILY['406B'],backgroundColor:'rgba(93,235,184,.7)',borderRadius:3}];}
+  else{const c={'404B':'rgba(74,158,255,.75)','406A':'rgba(232,197,71,.75)','406B':'rgba(93,235,184,.75)'};C.daily.data.datasets=[{label:b,data:DAILY[b],backgroundColor:c[b],borderRadius:3}];}
+  C.daily.update();
+}
+function fSeq(b,el){
+  document.querySelectorAll('#panel-sequence .blk-btn').forEach(x=>x.classList.remove('active'));
+  el.classList.add('active');renderSeq(b);
+}
+function fCt(b,el){
+  document.querySelectorAll('#panel-cycletime .blk-btn').forEach(x=>x.classList.remove('active'));
+  el.classList.add('active');buildCtChart(b);
+}
+function typeChip(t){
+  const s=['PC','PC-KGW','PCK1F'].includes(t),f=['K1F','K1HF','K2F','1K2F'].includes(t),w=['PW','1FW','LW'].includes(t),p=['LPS','PCS','PHS','HNPK'].includes(t);
+  return`<span class="chip ${s?'cs':f?'cf':w?'cw':p?'cp':'cm'}">${t}</span>`;
+}
+function renderSeq(blk){
+  let h='';
+  for(const[d,types]of Object.entries(SEQ[blk])){
+    const fr={};types.forEach(t=>{fr[t]=(fr[t]||0)+1;});
+    h+=`<div class="seq-row"><div class="seq-day">${d}<br><span class="seq-cnt">${types.length} pcs</span></div><div class="chips">`;
+    for(const[t,n]of Object.entries(fr))h+=typeChip(t)+(n>1?`<span style="font-size:9px;color:var(--text-dim);align-self:center;margin-left:-1px">×${n}</span>`:'');
+    h+='</div></div>';
+  }
+  document.getElementById('seq-out').innerHTML=h;
+}
+
+// ════════════════════════════════════════
+//  NAVIGATION
+// ════════════════════════════════════════
+const TITLES={overview:'Overview',sequence:'Installation Sequence',cycletime:'Cycle Time Analysis',ilf:'ILF vs Conventional',kpi:'KPI Board'};
+function goTo(p,el){
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('panel-'+p).classList.add('active');
+  document.getElementById('pg-title').textContent=TITLES[p];
+}
+let chatOpen=true;
+function toggleChat(){
+  chatOpen=!chatOpen;
+  document.getElementById('chat-panel').classList.toggle('collapsed',!chatOpen);
+  document.getElementById('chat-btn').classList.toggle('on',chatOpen);
+}
+
+// ════════════════════════════════════════
+//  OFFLINE CHATBOT — KNOWLEDGE BASE
+// ════════════════════════════════════════
+const KB = {
+  // Block performance
+  '406b|best|top|outperform|leading|leader|highest': ()=>`<strong>Why 406B leads all blocks:</strong><br><br>406B achieved <span class="hi">14.9 pcs/day</span> avg vs 406A (11.6) and 404B (10.5).<br><br>Likely contributing factors:<ul><li>Higher volume of fast-cycling elements — LPS at 9.8 min avg (best of all blocks) and KPH at 9.5 min</li><li>Strong output on later days (22 pcs on 20-Mar, 25 pcs on 23-Mar) — suggests crew sequence maturity</li><li>No PBU elements until Day 4 (43.5 min avg vs 404B's 134.5 min outlier)</li><li>Consistent wall work (PW, PCK1F) mid-cycle before finishing with parapet/slab in the final days</li></ul>Recommendation: Use 406B's sequencing as a template for future blocks.`,
+
+  // ILF recommendation
+  'ilf|intelligent lifting|lifting frame|keep ilf|continue ilf|stop ilf': ()=>{
+    const rows=ILF.filter(d=>d.conv&&d.ilf);
+    const faster=rows.filter(d=>d.ilf<d.conv);
+    const slower=rows.filter(d=>d.ilf>d.conv);
+    return`<strong>ILF recommendation for 406A:</strong><br><br><span class="hi">Keep ILF for:</span><ul>${faster.map(d=>`<li><span class="tag">${d.type}</span> — ILF ${(((d.conv-d.ilf)/d.conv)*100).toFixed(0)}% faster (${d.ilf} vs ${d.conv} min, n=${d.ni})</li>`).join('')}</ul><span class="warn">Discontinue ILF for:</span><ul>${slower.map(d=>`<li><span class="tag">${d.type}</span> — ILF ${(((d.ilf-d.conv)/d.conv)*100).toFixed(0)}% slower (${d.ilf} vs ${d.conv} min)</li>`).join('')}</ul>ILF provides a clear advantage only for <strong>flat horizontal elements</strong> (LPS). For walls (PW), columns (K1F), and composite elements, conventional rigging is significantly faster. ILF adds complexity that hurts vertical/alignment-sensitive lifts.`;
+  },
+
+  // PBU delay
+  'pbu|beam|delay|134|outlier': ()=>`<strong>PBU delay analysis — 404B:</strong><br><br>404B PBU averaged <span class="warn">134.5 min</span> vs the overall avg of 73.8 min — nearly <strong>2× the benchmark</strong>.<br><br>Root cause hypotheses:<ul><li><strong>Delivery sequencing:</strong> PBU requires precise crane positioning — if delivered out of sequence, the crane must swing and reposition multiple times</li><li><strong>Survey/bearing alignment:</strong> Beam elements need accurate corbel/pocket surveys; errors cause rework and re-surveys on the fly</li><li><strong>Hook-up phase</strong> for PBU is 10.8 min avg — already the highest — suggesting rigging complexity at ground level</li><li><strong>Install phase</strong> dominates: 57.7 min avg of 73.8 total (78%) — the in-place alignment and grouting/propping takes the most time</li></ul>Action: Pre-survey all corbel pockets 24h ahead. Stage PBUs close to the crane radius. Assign dedicated surveyor to PBU lifts.`,
+
+  // Install phase
+  'install phase|p3 p4|p3→p4|bottleneck|slow phase|72%|improve cycle': ()=>`<strong>Install phase (P3→P4) analysis:</strong><br><br>The install phase accounts for <span class="warn">~72% of total cycle time</span> across all element types — it is the dominant bottleneck.<br><br>Phase breakdown by type:<ul><li><span class="tag">PBU</span> — 57.7 min install out of 73.8 total (78%)</li><li><span class="tag">PCK1F</span> — 49.7 min out of 67.8 (73%)</li><li><span class="tag">PC-KGW</span> — 39.4 min out of 54.4 (72%)</li><li><span class="tag">PHS</span> — 41.8 min out of 49.3 (85%)</li></ul>By contrast, hook-up (P1→P2) is only ~15% and hoist (P2→P3) is ~13% of cycle.<br><br><strong>Improvement actions:</strong><ul><li>Pre-grout receiving pockets before lift (reduces in-situ wait)</li><li>Assign 2-person prop/wedge crew per lift for complex elements</li><li>Pre-mark setting-out lines on slab before TC swings over</li><li>Reduce QR scanning failures which cause install-phase delays</li></ul>`,
+
+  // Block comparison
+  'compare|comparison|all three|three blocks|404b 406a 406b|blocks': ()=>`<strong>3-block comparison summary:</strong><br><br>
+<table style="width:100%;font-size:12px;border-collapse:collapse">
+<tr style="border-bottom:1px solid var(--border)"><th style="text-align:left;padding:4px 8px;color:var(--text-dim)">Metric</th><th style="padding:4px 8px;color:#4a9eff">404B</th><th style="padding:4px 8px;color:var(--accent)">406A</th><th style="padding:4px 8px;color:var(--green)">406B</th></tr>
+<tr style="border-bottom:1px solid var(--border)"><td style="padding:4px 8px;color:var(--text-dim)">Total pieces</td><td style="text-align:center">116</td><td style="text-align:center">128</td><td style="text-align:center;color:var(--green)">164 ★</td></tr>
+<tr style="border-bottom:1px solid var(--border)"><td style="padding:4px 8px;color:var(--text-dim)">Avg/day</td><td style="text-align:center">10.5</td><td style="text-align:center">11.6</td><td style="text-align:center;color:var(--green)">14.9 ★</td></tr>
+<tr style="border-bottom:1px solid var(--border)"><td style="padding:4px 8px;color:var(--text-dim)">Lifting method</td><td style="text-align:center;font-size:11px">Conventional</td><td style="text-align:center;font-size:11px">Conv + ILF</td><td style="text-align:center;font-size:11px">Conventional</td></tr>
+<tr><td style="padding:4px 8px;color:var(--text-dim)">Notable issue</td><td style="text-align:center;font-size:11px;color:var(--red)">PBU 134.5 min</td><td style="text-align:center;font-size:11px;color:var(--accent)">ILF mixed results</td><td style="text-align:center;font-size:11px;color:var(--green)">Consistent output</td></tr>
+</table><br>406B's success with conventional rigging and consistent daily output suggests that crane management and sequencing practice — not technology — is the primary driver of productivity.`,
+
+  // Cycle time - specific types
+  'lps|landing|parapet slab': ()=>`<strong>LPS (Landing Parapet Slab) analysis:</strong><br><br>LPS is the <span class="hi">highest-volume element</span> (117 pieces across all blocks) and one of the fastest:<ul><li>Overall avg: <span class="hi">12.4 min</span></li><li>404B: 14.9 min · 406A conv: 14.7 min · 406B: <span class="hi">9.8 min</span></li><li><strong>ILF at 406A: 10.5 min</strong> — the one clear ILF win (−28% vs conventional 14.7)</li></ul>Phase split: Hook-up 3.2 / Hoist 3.4 / Install 5.9 — very balanced, install phase not dominant here.<br><br>Recommendation: Consider using ILF for LPS at all blocks given the clear productivity gain.`,
+
+  'pw|precast wall|wall cycle': ()=>`<strong>PW (Precast Wall) analysis:</strong><br><br>PW is a high-volume element (35 pieces) with a moderate cycle time:<ul><li>Overall avg: 46.2 min</li><li>404B: 53.8 min · 406A conv: 30.6 min · 406B: 45.8 min</li><li><strong>ILF at 406A: 47.2 min</strong> — <span class="warn">54% slower than conventional at same block (30.6 min)</span></li></ul>Phase split: Hook-up 6.0 / Hoist 4.7 / Install 35.5 min (77% in install).<br><br>The install phase dominates — wall plumbing, temporary propping, and levelling. ILF does not help here and actively adds rigging overhead.`,
+
+  'pc|precast column': ()=>`<strong>PC (Precast Column) analysis:</strong><br><br>34 pieces total across all blocks:<ul><li>Overall avg: 42.6 min</li><li>404B: 49.2 min · 406A: 38.7 min · 406B: 39.2 min</li><li>406A ILF: 41.0 min (only 1 ILF sample — not statistically meaningful)</li></ul>Phase: Hook-up 7.6 / Hoist 4.6 / Install 30.4 (71%).<br><br>Columns require precise verticality checks and temporary propping — this explains the long install phase. No clear ILF benefit.`,
+
+  // Sequence
+  'sequence|order|install order|sequence pattern|what comes first': ()=>`<strong>Typical installation sequence pattern:</strong><br><br>Across all three blocks, a consistent 4-phase sequence emerges over the 12-day cycle:<br><br><strong>Phase 1 (Days 1–2):</strong> Structural elements first<ul><li>PC, PCK1F, PC-KGW (columns/composites)</li><li>PHS, K1F, K2F (floor slabs)</li></ul><strong>Phase 2 (Days 3–5):</strong> Walls and facades<ul><li>PW, 1FW, LW (precast walls)</li><li>PCK1F completion</li></ul><strong>Phase 3 (Days 6–9):</strong> High-volume parapet/slab run<ul><li>LPS, PCS, HNPK (bulk repetitive elements)</li><li>PBU, KPH if applicable</li></ul><strong>Phase 4 (Days 10–12):</strong> Finishing elements<ul><li>KPV, KPH, PD, PT, SF</li><li>Remaining PC-KGW, K2F</li></ul>This sequence reflects structural logic: columns → floors/walls → parapets → finishes.`,
+
+  // Recommendations / improvements
+  'recommend|improve|action|suggestion|what to do|next step': ()=>`<strong>Top recommendations based on the data:</strong><br><br><strong>1. ILF deployment:</strong><ul><li>Use ILF only for LPS — proven 28% faster</li><li>Remove ILF from PW, K1F — 54% and 127% slower respectively</li></ul><strong>2. PBU management (especially 404B):</strong><ul><li>Pre-survey corbels 24h ahead; stage PBU close to TC radius</li><li>Assign dedicated surveyor — target &lt;80 min per lift</li></ul><strong>3. Install phase reduction:</strong><ul><li>Pre-mark setting-out lines before lift; pre-grout pockets</li><li>2-person prop crew for PCK1F and PW</li></ul><strong>4. Replicate 406B sequencing:</strong><ul><li>406B's consistent 14.9 pcs/day with conventional rigging — study TC operator and gang workflow</li></ul><strong>5. Early hook-up discipline:</strong><ul><li>Enforce 7:30am first hook target; all blocks show late starts on Day 1</li></ul>`,
+
+  // Hook-up phase
+  'hook.?up|p1|p2|hookup|rigging|start time': ()=>`<strong>Hook-up phase (P1→P2) analysis:</strong><br><br>Hook-up is consistently the <span class="hi">smallest phase</span>, averaging ~15% of total cycle:<ul><li>Fastest types: 1KPV (1 min), HNPK (3.3), LPS (3.2), KPV (2.4)</li><li>Slowest types: 1FW (13.4 min), PCK1F (13.2 min), PBU (10.8 min)</li></ul>Heavier or awkward elements take longer to rig. However this is <strong>not the primary bottleneck</strong> — even the longest hook-up (13 min) pales against install phases of 40–58 min.<br><br>Focus: Ensuring the rigging gang is ready and elements are pre-staged near the crane path will keep hook-up times low.`,
+
+  // General what is / definitions
+  'what is ilf|ilf mean|what does ilf': ()=>`<strong>ILF — Intelligent Lifting Frame:</strong><br><br>The ILF is a self-levelling lifting frame designed to improve control during precast installation. Unlike conventional chain rigging, ILF:<ul><li>Provides motorised levelling adjustment in-air</li><li>Aims to reduce manual levelling time during the install phase</li><li>Requires more complex rigging setup (longer hook-up time)</li></ul>Based on 406A data, ILF <span class="hi">works best for flat horizontal elements</span> (LPS −28%) but <span class="warn">adds overhead for vertical elements</span> like walls and columns where levelling is not the primary install constraint.`,
+
+  'what is pbu|pbu mean': ()=>`<strong>PBU — Precast Beam Unit:</strong><br><br>PBU is the precast concrete beam element. It is the <span class="warn">most time-consuming element</span> to install:<ul><li>Overall avg: 73.8 min</li><li>404B outlier: 134.5 min avg (severe — investigate delivery/survey process)</li><li>406B: 43.5 min (better managed)</li></ul>High cycle time driven by:<ul><li>Precise bearing/corbel alignment required</li><li>Two-point levelling and propping</li><li>Larger elements → more rigging complexity at hook-up (10.8 min avg)</li><li>Install phase: 57.7 min (78% of total)</li></ul>`,
+
+  '404b': ()=>`<strong>404B block summary:</strong><br><br><ul><li>Total: 116 pieces over 11 days</li><li>Avg: 10.5 pcs/day (lowest of 3 blocks)</li><li>Peak day: 16-Mar with 24 pieces (LPS/PCS/HNPK bulk run)</li><li>Lowest day: 23-Mar with 2 pieces (end of cycle)</li><li>Lifting method: conventional only</li></ul><strong>Key concern:</strong> PBU at 134.5 min avg — significantly worse than 406B (43.5 min). Suggests delivery or survey process issue specific to 404B. All other cycle times are broadly in line with overall averages.`,
+
+  '406a': ()=>`<strong>406A block summary:</strong><br><br><ul><li>Total: 128 pieces over 11 days</li><li>Avg: 11.6 pcs/day</li><li>Peak day: 12-Mar with 28 pieces (large LPS run)</li><li>Lifting methods: <strong>Conventional (80) + ILF (48)</strong> — only block using ILF</li></ul><strong>ILF verdict:</strong> Mixed. LPS benefited (−28%), but PW (+54%), K1F (+127%), PCS, HNPK all slower with ILF. ILF should be restricted to horizontal flat elements only.<br><br>Notable: 406A has the widest range of element types (23 types) — reflects it being mid-cycle in the programme.`,
+
+  '406b': ()=>`<strong>406B block summary:</strong><br><br><ul><li>Total: 164 pieces — <span class="hi">highest of all 3 blocks</span></li><li>Avg: <span class="hi">14.9 pcs/day</span></li><li>Peak day: 23-Mar with 25 pieces</li><li>Strong late performance: last 2 days = 47 pieces</li><li>Lifting method: conventional only</li></ul><strong>Cycle time advantages over other blocks:</strong><ul><li>LPS: 9.8 min (vs 14.9 avg) — 34% faster</li><li>KPH: 9.5 min (vs 20.8 avg) — 54% faster</li><li>HNPK: 7.4 min (vs 9.8 avg)</li></ul>406B's consistent performance with conventional rigging demonstrates that crew experience and sequence management outweigh technology.`,
+};
+
+// ════════════════════════════════════════
+//  CHAT ENGINE
+// ════════════════════════════════════════
+const WELCOME=`Welcome to the <strong>Precast Analytics Assistant</strong> for Jurong West T3.<br><br>I have full knowledge of the 12-day installation data across <span class="tag">404B</span> <span class="tag">406A</span> <span class="tag">406B</span> — cycle times, ILF analysis, installation sequences, and phase breakdowns.<br><br>No internet connection required. Ask me anything.`;
+
+function addBotMsg(html){
+  const msgs=document.getElementById('chat-msgs');
+  const d=document.createElement('div');d.className='msg bot';
+  const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  d.innerHTML=`<div class="mav bot">A</div><div><div class="mbub">${html}</div><div class="mtime">${t}</div></div>`;
+  msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;
+}
+function addUserMsg(text){
+  const msgs=document.getElementById('chat-msgs');
+  const d=document.createElement('div');d.className='msg user';
+  const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  d.innerHTML=`<div class="mav usr">U</div><div><div class="mbub">${text}</div><div class="mtime">${t}</div></div>`;
+  msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;
+}
+function showTyping(){
+  const msgs=document.getElementById('chat-msgs');
+  const d=document.createElement('div');d.className='msg bot';d.id='typing-indicator';
+  d.innerHTML=`<div class="mav bot">A</div><div class="mbub"><div class="typing-dots"><span></span><span></span><span></span></div></div>`;
+  msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;
+}
+function hideTyping(){const e=document.getElementById('typing-indicator');if(e)e.remove();}
+
+function queryBot(text){
+  const q=text.toLowerCase();
+  // Match against knowledge base
+  for(const[pattern,fn]of Object.entries(KB)){
+    const re=new RegExp(pattern,'i');
+    if(re.test(q))return fn();
+  }
+  // Fallback: try to match any type code mentioned
+  const types=Object.keys(CT_ALL);
+  for(const t of types){
+    if(q.includes(t.toLowerCase())){
+      const v=CT_ALL[t],ph=PHASES[t];
+      let resp=`<strong>${t} cycle time data:</strong><br><br>`;
+      resp+=`Overall avg: <span class="hi">${v} min</span><br>`;
+      if(ph)resp+=`<br>Phase breakdown:<ul><li>Hook-up (P1→P2): ${ph.t12} min (${Math.round(ph.t12/v*100)}%)</li><li>Hoist (P2→P3): ${ph.t23} min (${Math.round(ph.t23/v*100)}%)</li><li>Install (P3→P4): ${ph.t34} min (${Math.round(ph.t34/v*100)}%)</li></ul>`;
+      const byBlk=[];
+      for(const[b,ct]of Object.entries(CT_BLK)){if(ct[t])byBlk.push(`${b}: ${ct[t]} min`);}
+      if(byBlk.length)resp+=`By block: ${byBlk.join(' · ')}<br>`;
+      const ilfRow=ILF.find(d=>d.type===t);
+      if(ilfRow&&ilfRow.conv&&ilfRow.ilf){const delta=(ilfRow.ilf-ilfRow.conv).toFixed(1);resp+=`<br>ILF at 406A: ${ilfRow.ilf} min vs Conv ${ilfRow.conv} min → <span class="${delta<0?'hi':'warn'}">${delta>0?'+':''}${delta} min (ILF ${delta<0?'faster':'slower'})</span>`;}
+      return resp;
+    }
+  }
+  // Generic fallback
+  return`I don't have a specific answer for that query, but I can help with:<br><br><ul><li>Block comparisons (404B, 406A, 406B)</li><li>Cycle time for any precast type (e.g. "LPS cycle time")</li><li>ILF analysis and recommendations</li><li>Install phase bottlenecks</li><li>Installation sequence patterns</li><li>PBU delay root cause</li><li>Improvement recommendations</li></ul>Try asking something like: <em>"Should we keep using ILF?"</em> or <em>"What is causing the PBU delay?"</em>`;
+}
+
+function ask(text){
+  document.getElementById('chat-in').value='';
+  addUserMsg(text);
+  showTyping();
+  setTimeout(()=>{
+    hideTyping();
+    addBotMsg(queryBot(text));
+  },600+Math.random()*400);
+}
+function sendMsg(){
+  const el=document.getElementById('chat-in');
+  const v=el.value.trim();if(!v)return;
+  el.value='';el.style.height='auto';
+  ask(v);
+}
+function clearChat(){
+  document.getElementById('chat-msgs').innerHTML='';
+  addBotMsg(WELCOME);
+}
+function onKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMsg();}}
+function resize(ta){ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,100)+'px';}
+
+// ════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════
+window.addEventListener('load',initCharts);
+</script>
+</body>
+</html>
